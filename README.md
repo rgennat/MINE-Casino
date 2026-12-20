@@ -1,6 +1,6 @@
 # MINE Casino
 
-Real-time multiplayer casino night in the browser: **European Roulette**, **Blackjack** and **Craps** in private rooms of up to 10 players, all sharing one persistent chip wallet. Anyone can open a room, share the 4-character code or invite link, and the room creator becomes the **Pit Boss**.
+Real-time multiplayer casino night in the browser: **European Roulette**, **Blackjack** and **Craps** in private rooms of up to 10 players, all sharing one persistent chip wallet. Anyone can open a room, share the 4-character room code, and the room creator becomes the **Pit Boss**.
 
 ## Stack
 
