@@ -6,7 +6,7 @@ import { ActiveBetsPanel } from './ActiveBets.jsx';
 
 const OUTCOME_STYLE = { W: 'bg-[#15803d] text-white', L: 'bg-[#b91c1c] text-white', P: 'bg-[#475569] text-white' };
 
-export const LastTen = memo(function LastTen({ bets }) {
+export const LastTen = memo(function LastTen({ bets, singleRow = false }) {
   const ordered = [...bets].reverse();
   const net = bets.reduce((a, b) => a + b.net, 0);
   return (
@@ -15,18 +15,19 @@ export const LastTen = memo(function LastTen({ bets }) {
         <h3 className="section-title">Last 10 Bets</h3>
         <span className={`text-sm font-semibold tabular ${net > 0 ? 'text-success' : net < 0 ? 'text-danger' : 'text-ink-muted'}`}>Net: {signed(net)}</span>
       </div>
-      <div className="flex flex-wrap gap-1.5">
+      <div className={singleRow && ordered.length ? 'grid grid-cols-10 gap-1' : 'flex flex-wrap gap-1.5'} data-testid="last-ten">
         {ordered.length === 0 && <span className="text-xs text-ink-muted">Your settled bets will appear here.</span>}
         {ordered.map((b) => (
           <Popover
             key={b.id}
+            className={singleRow ? 'min-w-0' : ''}
             content={
               <>
                 <b>{b.game}</b> · {b.label} · <b>{signed(b.net)}</b> chips
               </>
             }
           >
-            <span className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold ${OUTCOME_STYLE[b.outcome]}`} aria-label={`${b.outcome === 'W' ? 'Win' : b.outcome === 'L' ? 'Loss' : 'Push'}: ${b.game} ${b.label} ${signed(b.net)}`}>
+            <span className={`flex items-center justify-center rounded-lg text-xs font-bold ${singleRow ? 'aspect-square w-full max-w-[32px]' : 'h-8 w-8'} ${OUTCOME_STYLE[b.outcome]}`} aria-label={`${b.outcome === 'W' ? 'Win' : b.outcome === 'L' ? 'Loss' : 'Push'}: ${b.game} ${b.label} ${signed(b.net)}`}>
               {b.outcome}
             </span>
           </Popover>
@@ -39,7 +40,7 @@ export const LastTen = memo(function LastTen({ bets }) {
 function RoundStatus({ state }) {
   const g = state.game;
   if (state.mode === 'roulette' && g) {
-    const text = { idle: 'Waiting for players', betting: 'Bets open', spinning: 'Ball in play. No more bets.', results: `Result: ${g.result}` }[g.phase];
+    const text = { idle: 'Waiting for players', betting: 'Bets open', closed: 'Bets locked. Wheel spins in a moment.', spinning: 'Ball in play. No more bets.', results: `Result: ${g.result}` }[g.phase];
     return (
       <div>
         <p className="text-sm">{text}</p>
@@ -88,7 +89,7 @@ const KIND_STYLE = {
   chat: 'text-ink',
 };
 
-export default function BetsLog({ state, me, log, send }) {
+export default function BetsLog({ state, me, log, send, mobile = false }) {
   const [text, setText] = useState('');
   const boxRef = useRef(null);
   useEffect(() => {
@@ -105,6 +106,11 @@ export default function BetsLog({ state, me, log, send }) {
 
   return (
     <section className="panel flex flex-col divide-y divide-[var(--border)]" aria-label="Bets and log">
+      {mobile && (
+        <div className="p-3">
+          <LastTen bets={me.recentBets} singleRow />
+        </div>
+      )}
       <div className="p-3">
         <h2 className="heading mb-1 text-lg">Round</h2>
         <RoundStatus state={state} />
@@ -112,9 +118,11 @@ export default function BetsLog({ state, me, log, send }) {
       <div className="p-3">
         <ActiveBetsPanel state={state} me={me} />
       </div>
-      <div className="p-3">
-        <LastTen bets={me.recentBets} />
-      </div>
+      {!mobile && (
+        <div className="p-3">
+          <LastTen bets={me.recentBets} />
+        </div>
+      )}
       {state.history.length > 0 && (
         <div className="p-3">
           <h3 className="section-title mb-2">Recent rounds</h3>

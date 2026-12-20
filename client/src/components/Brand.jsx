@@ -1,13 +1,19 @@
 import { Spade } from 'lucide-react';
 
+const SIZES = {
+  sm: { gap: 'gap-1.5', box: 'h-7 w-7 rounded-md', icon: 15, text: 'text-[15px]' },
+  md: { gap: 'gap-2.5', box: 'h-8 w-8 rounded-lg', icon: 18, text: 'text-lg sm:text-xl' },
+  lg: { gap: 'gap-2.5', box: 'h-12 w-12 rounded-lg', icon: 26, text: 'text-4xl sm:text-5xl' },
+};
+
 export default function Brand({ size = 'md' }) {
-  const big = size === 'lg';
+  const s = SIZES[size] || SIZES.md;
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <span className={`inline-flex items-center justify-center rounded-lg bg-gold text-[#17130a] ${big ? 'h-12 w-12' : 'h-8 w-8'}`} aria-hidden="true">
-        <Spade size={big ? 26 : 18} strokeWidth={2.25} fill="currentColor" />
+    <span className={`inline-flex shrink-0 items-center ${s.gap}`}>
+      <span className={`inline-flex items-center justify-center bg-gold text-[#17130a] ${s.box}`} aria-hidden="true">
+        <Spade size={s.icon} strokeWidth={2.25} fill="currentColor" />
       </span>
-      <span className={`heading leading-none ${big ? 'text-4xl sm:text-5xl' : 'text-lg sm:text-xl'}`}>
+      <span className={`heading whitespace-nowrap leading-none ${s.text}`}>
         MINE <span className="text-gold">Casino</span>
       </span>
     </span>

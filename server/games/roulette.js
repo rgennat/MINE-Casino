@@ -1,10 +1,10 @@
 import { randomInt } from '../rng.js';
-import { BET_WINDOW_MS, ROULETTE_SPIN_MS, ROULETTE_RESULTS_MS } from '../constants.js';
+import { BET_WINDOW_MS, ROULETTE_CLOSED_MS, ROULETTE_SPIN_MS, ROULETTE_RESULTS_MS } from '../constants.js';
 import { isValidBet, settleRoulette, numberColor, betLabel } from './rouletteRules.js';
 import { quip } from '../quips.js';
 
 export function initState() {
-  return { phase: 'idle', phaseEndsAt: null, bets: [], lastBets: {}, spinId: 0, result: null, history: [] };
+  return { phase: 'idle', phaseEndsAt: null, bets: [], lastBets: {}, spinId: 0, result: null, history: [], roundResults: [] };
 }
 
 function st(room) {
@@ -47,11 +47,21 @@ function closeBets(engine, room, force) {
     engine.broadcast(room);
     return;
   }
+  // Bets stay locked and visible to the whole table for a beat before the ball drops.
+  s.phase = 'closed';
+  s.phaseEndsAt = Date.now() + ROULETTE_CLOSED_MS;
+  engine.log(room, quip('rouletteClose'), 'dealer');
+  engine.schedule(room, ROULETTE_CLOSED_MS, () => spin(engine, room));
+  engine.broadcast(room);
+}
+
+function spin(engine, room) {
+  const s = st(room);
+  if (s.phase !== 'closed') return;
   s.result = randomInt(0, 37);
   s.spinId += 1;
   s.phase = 'spinning';
   s.phaseEndsAt = Date.now() + ROULETTE_SPIN_MS;
-  engine.log(room, quip('rouletteClose'), 'dealer');
   engine.schedule(room, ROULETTE_SPIN_MS + 250, () => settle(engine, room));
   engine.broadcast(room);
 }
@@ -79,6 +89,9 @@ function settle(engine, room) {
   for (const pid of Object.keys(byPlayer)) {
     s.lastBets[pid] = s.bets.filter((b) => b.playerId === pid).map(({ type, value, amount }) => ({ type, value, amount }));
   }
+  s.roundResults = room.playerOrder
+    .filter((pid) => byPlayer[pid] && room.players[pid])
+    .map((pid) => ({ playerId: pid, wagered: byPlayer[pid].wagered, net: byPlayer[pid].net }));
   s.history = [n, ...s.history].slice(0, 14);
   const colorName = color === 'green' ? 'Green' : color === 'red' ? 'Red' : 'Black';
   engine.log(room, `The ball drops on ${n} ${colorName}.${winners.length ? ` Winners: ${winners.join(', ')}.` : ' The house sweeps the felt.'}`, 'dealer');
@@ -98,7 +111,7 @@ function settle(engine, room) {
 /** Refund every unsettled bet and go idle. */
 export function stop(engine, room) {
   const s = st(room);
-  if (s.phase === 'betting' || s.phase === 'spinning') {
+  if (s.phase === 'betting' || s.phase === 'closed' || s.phase === 'spinning') {
     for (const b of s.bets) if (room.players[b.playerId]) room.players[b.playerId].chips += b.amount;
   }
   s.bets = [];
@@ -171,10 +184,11 @@ export function publicState(room) {
   return {
     phase: s.phase,
     phaseEndsAt: s.phaseEndsAt,
-    phaseMs: s.phase === 'betting' ? BET_WINDOW_MS : s.phase === 'spinning' ? ROULETTE_SPIN_MS : ROULETTE_RESULTS_MS,
+    phaseMs: { betting: BET_WINDOW_MS, closed: ROULETTE_CLOSED_MS, spinning: ROULETTE_SPIN_MS }[s.phase] ?? ROULETTE_RESULTS_MS,
     bets: s.bets.map((b) => ({ ...b, label: betLabel(b.type, b.value) })),
     spinId: s.spinId,
     result: s.phase === 'spinning' || s.phase === 'results' ? s.result : null,
+    roundResults: s.phase === 'results' ? s.roundResults || [] : [],
     history: s.history,
     hasLastBet: Object.fromEntries(Object.entries(s.lastBets).map(([k, v]) => [k, v.length > 0])),
   };

@@ -2,7 +2,7 @@ import { test, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEngine } from '../engine.js';
 import { serializeRooms } from '../persistence.js';
-import { ROULETTE_SPIN_MS } from '../constants.js';
+import { ROULETTE_SPIN_MS, ROULETTE_CLOSED_MS } from '../constants.js';
 
 const engines = [];
 
@@ -116,7 +116,7 @@ test('a buy-in requested mid-round is queued and lands when the round settles', 
   engine.setMode(room, 'roulette', 'Lou');
   assert.ok((await lou.call('roulette:bet', { type: 'red', amount: 25 })).ok);
   assert.ok((await lou.call('host:force', { action: 'spin', hostToken })).ok);
-  assert.equal(room.roulette.phase, 'spinning');
+  assert.equal(room.roulette.phase, 'closed');
   assert.equal(engine.publicRoom(room).roundInProgress, true);
 
   me.chips = 10;
@@ -127,6 +127,9 @@ test('a buy-in requested mid-round is queued and lands when the round settles', 
   assert.equal(notices('buyin').length, 0);
   assert.match((await hank.call('rebuy:request')).error, /already queued/);
 
+  mock.timers.tick(ROULETTE_CLOSED_MS);
+  assert.equal(room.roulette.phase, 'spinning');
+  assert.equal(me.chips, 10, 'still no chips while the wheel spins');
   mock.timers.tick(ROULETTE_SPIN_MS + 250);
   assert.equal(room.roulette.phase, 'results');
   assert.equal(me.chips, 1010);
