@@ -1,0 +1,22 @@
+{
+  "name": "mine-casino",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MINE Casino: real-time multiplayer roulette, blackjack and craps with private rooms and a shared chip wallet.",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "NODE_ENV=production node server/index.js",
+    "test": "npm test -w server"
+  },
+  "engines": {
+    "node": ">=18.18"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
