@@ -18,7 +18,6 @@ export default function PitBoss({ state, me, hostSend, onClose }) {
   const [adjustFor, setAdjustFor] = useState(null);
   const [delta, setDelta] = useState(100);
   const [transferTo, setTransferTo] = useState('');
-  const pending = state.players.filter((p) => p.rebuyRequested);
   const others = state.players.filter((p) => p.id !== me.id);
 
   useEffect(() => {
@@ -89,32 +88,18 @@ export default function PitBoss({ state, me, hostSend, onClose }) {
           </button>
         </Section>
 
-        <Section title="Bank & rebuys">
-          {pending.length > 0 && (
-            <ul className="mb-3 space-y-2">
-              {pending.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[#7f1d1d] bg-danger-bg p-2.5">
-                  <Avatar id={p.avatar} size={28} />
-                  <span className="min-w-0 flex-1 text-sm">
-                    <b>{p.name}</b> requests a rebuy ({fmt(p.chips)} chips)
-                  </span>
-                  <span className="flex gap-1.5">
-                    <button type="button" className="btn btn-success px-3 text-xs" onClick={() => hostSend('host:rebuy', { playerId: p.id, approve: true })}>
-                      Approve +1,000
-                    </button>
-                    <button type="button" className="btn btn-secondary px-3 text-xs" onClick={() => hostSend('host:rebuy', { playerId: p.id, approve: false })}>
-                      Deny
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
+        <Section title="Bank & buy-ins">
+          <p className="mb-2.5 text-xs text-ink-muted">
+            Buy-ins are automatic: anyone under {state.minBet} chips with no live bets gets +{fmt(state.rebuyChips)}, up to {state.settings.maxRebuys} times. Requests made mid-round land when the round ends.
+          </p>
           <ul className="space-y-1.5">
             {state.players.map((p) => (
               <li key={p.id} className="flex items-center gap-2.5 rounded-lg bg-surface-2 px-2.5 py-1.5">
                 <Avatar id={p.avatar} size={26} />
-                <span className="flex-1 truncate text-sm">{p.name}</span>
+                <span className="flex-1 truncate text-sm">
+                  {p.name}
+                  {p.rebuyRequested && <span className="ml-1.5 text-xs text-gold">buy-in pending</span>}
+                </span>
                 <span className="text-xs text-ink-muted tabular">{fmt(p.chips)}</span>
                 <button type="button" className="btn btn-quiet px-3 text-xs" onClick={() => setAdjustFor(p)} aria-label={`Adjust chips for ${p.name}`}>
                   Adjust

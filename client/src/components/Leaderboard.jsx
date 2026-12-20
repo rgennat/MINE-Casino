@@ -16,6 +16,23 @@ function Floaters({ payouts, playerId }) {
     ));
 }
 
+/** Current run of wins (W) or losses (L); hot/cold styling from 3 in a row. Pushes don't count either way. */
+function StreakBadge({ streak }) {
+  const n = Math.abs(streak || 0);
+  if (n < 2) return null;
+  const win = streak > 0;
+  const label = `${win ? 'Hot' : 'Cold'} streak: ${n} ${win ? 'wins' : 'losses'} in a row`;
+  const tone = n < 3 ? 'border-line bg-surface-3 text-ink-muted' : win ? 'border-[#9a3412] bg-[rgba(251,146,60,0.14)] text-[#fdba74]' : 'border-[#0c4a6e] bg-[rgba(125,211,252,0.12)] text-[#bae6fd]';
+  const Icon = win ? Flame : Snowflake;
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-0.5 rounded-full border px-1.5 text-[11px] font-semibold leading-[18px] tabular ${tone}`} title={label} aria-label={label} data-testid="streak-badge">
+      {n >= 3 && <Icon size={11} aria-hidden="true" />}
+      {win ? 'W' : 'L'}
+      {n}
+    </span>
+  );
+}
+
 const Row = memo(function Row({ p, rank, isHost, isMe, payouts }) {
   return (
     <li className={`relative flex items-center gap-2.5 rounded-xl border px-2.5 py-2 ${isMe ? 'border-gold bg-gold-soft' : 'border-transparent bg-surface-2'} ${p.online ? '' : 'opacity-60'}`}>
@@ -29,13 +46,12 @@ const Row = memo(function Row({ p, rank, isHost, isMe, payouts }) {
         <div className="flex items-center gap-1 text-sm font-semibold">
           <span className="truncate">{p.name}</span>
           {isHost && <Crown size={14} className="shrink-0 text-gold" aria-label="Pit Boss" />}
-          {p.streak >= 3 && <Flame size={14} className="shrink-0 text-[#fb923c]" aria-label={`Hot streak: ${p.streak} wins`} />}
-          {p.streak <= -3 && <Snowflake size={14} className="shrink-0 text-[#7dd3fc]" aria-label={`Cold streak: ${-p.streak} losses`} />}
+          <StreakBadge streak={p.streak} />
         </div>
         <div className="text-[11px] text-ink-muted">
           {p.buyIns} buy-in{p.buyIns === 1 ? '' : 's'}
           {p.activeBet > 0 && <span className="ml-1.5 text-gold">· bet {fmt(p.activeBet)}</span>}
-          {p.rebuyRequested && <span className="ml-1.5 text-danger">· rebuy requested</span>}
+          {p.rebuyRequested && <span className="ml-1.5 text-gold">· buy-in pending</span>}
         </div>
       </div>
       <span className="text-sm font-semibold tabular">{fmt(p.chips)}</span>

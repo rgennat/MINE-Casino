@@ -13,6 +13,8 @@ import PitBoss from './PitBoss.jsx';
 import Lobby from './Lobby.jsx';
 import Podium from './Podium.jsx';
 import Effects from './Effects.jsx';
+import Notices from './Notices.jsx';
+import BuyInBar from './BuyIn.jsx';
 import { ActiveBetsStrip } from './ActiveBets.jsx';
 import Roulette from '../games/Roulette.jsx';
 import Blackjack from '../games/Blackjack.jsx';
@@ -211,11 +213,11 @@ export default function Room() {
   const leaderboard = <Leaderboard state={state} me={me} payouts={payouts} />;
   const betsLog = <BetsLog state={state} me={me} log={log} send={send} />;
   const mode = MODE_META[state.mode];
-  const pendingRebuys = state.players.filter((p) => p.rebuyRequested).length;
 
   return (
     <div className="flex min-h-screen flex-col">
       <Effects celebration={celebration} />
+      <Notices meId={me.id} />
       <header className="sticky top-0 z-40 border-b border-line bg-[rgba(11,14,19,0.95)] backdrop-blur">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
           <Brand />
@@ -239,17 +241,10 @@ export default function Room() {
                 <span className="font-semibold text-gold tabular" data-testid="my-chips">{fmt(me.chips)}</span> chips · {me.buyIns} buy-in{me.buyIns === 1 ? '' : 's'}
               </div>
             </div>
-            {me.canRebuy && (
-              <button type="button" className="btn btn-danger px-3" disabled={me.rebuyRequested} onClick={() => send('rebuy:request')}>
-                {me.rebuyRequested ? 'Pending' : 'Request Rebuy'}
-              </button>
-            )}
             {isHost && (
               <button type="button" className="btn btn-primary relative px-3" onClick={() => setHostOpen(true)} aria-label="Pit Boss">
                 <Shield size={16} aria-hidden="true" />
-                <span className="hidden sm:inline">Pit Boss</span>
-                {pendingRebuys > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{pendingRebuys}</span>}
-              </button>
+                <span className="hidden sm:inline">Pit Boss</span>              </button>
             )}
             <button type="button" className="btn btn-quiet hidden px-3 sm:inline-flex" onClick={leave} aria-label="Leave room">
               <LogOut size={16} />
@@ -260,6 +255,7 @@ export default function Room() {
 
       <div className="px-3">
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
+        <BuyInBar state={state} me={me} send={send} />
         {state.finalShowdown ? (
           <div className="anim-in mx-auto mt-3 flex max-w-3xl items-center justify-center gap-2 rounded-xl border border-gold bg-gold-soft px-4 py-2 text-center text-sm font-bold uppercase tracking-[0.12em] text-gold" role="status">
             <Zap size={16} aria-hidden="true" /> FINAL SHOWDOWN — NO MAX BETS!
