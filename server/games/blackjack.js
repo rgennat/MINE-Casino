@@ -27,7 +27,7 @@ export function initState() {
     phase: 'idle',
     phaseEndsAt: null,
     turnEndsAt: null,
-    shoe: [],
+    shoe: buildShoe(),
     bets: {},
     seats: [],
     dealer: { cards: [], holeHidden: true },
