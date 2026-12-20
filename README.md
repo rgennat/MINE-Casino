@@ -47,3 +47,8 @@ Render sets `PORT` automatically. Room state is written to the local disk, which
 - Betting windows and Blackjack turns are fixed at **25 seconds**. Minimum bet 25; maximum 250 chips per player per round unless the Pit Boss turns on **No Max Bets** or starts the **Final Showdown**.
 - Rebuys (+1,000 chips) can be requested once a player drops below 25 chips, up to the room's max rebuys, and need Pit Boss approval.
 - Rooms with nobody online are removed after 24 hours.
+- **Rejoining:** joining with the display name of a player who is offline (case and spacing ignored) reclaims that player: same seat, chips, buy-ins, streak, live bets and Pit Boss status. A name that belongs to someone online is rejected. Rejoins don't count toward the 10-player cap.
+- **Blackjack seats** follow the room: one seat per online player, plus anyone who left mid-hand until that hand settles. Players who join mid-hand sit out until the next betting phase.
+- **Active bets** highlight any bet or player total of 100+ chips, tag the top wager at the table as High Roller (when it is 100+), and mark bets shared by two or more players.
+
+Setting `MINE_E2E=1` enables a test-only socket event used by the browser tests to stack the Blackjack shoe. Leave it unset in production.
