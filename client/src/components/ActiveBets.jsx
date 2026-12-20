@@ -108,9 +108,12 @@ export const ActiveBetsPanel = memo(function ActiveBetsPanel({ state, me }) {
   return (
     <div data-testid="active-bets">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="section-title">
-          Active bets{s.tableTotal > 0 && <span className="ml-1.5 normal-case tracking-normal text-ink">· {fmt(s.tableTotal)} on the table</span>}
-        </h3>
+        <div className="min-w-0">
+          <h3 className="section-title">Active bets</h3>
+          <p className="text-xs text-ink-muted">
+            <b className="text-ink tabular">{fmt(s.tableTotal)}</b> on the table · {s.byPlayer.length} player{s.byPlayer.length === 1 ? '' : 's'}
+          </p>
+        </div>
         <div className="grid grid-cols-2 rounded-lg bg-bg p-0.5 text-[11px] font-semibold" role="tablist" aria-label="Group active bets">
           {[
             ['player', 'By player'],
@@ -190,6 +193,7 @@ export const ActiveBetsStrip = memo(function ActiveBetsStrip({ state, me, onOpen
             <span key={spot.key} className="inline-flex items-center gap-1 rounded-md border border-[#2b4c75] bg-[#111c2b] px-1.5 py-0.5 text-[11px]">
               {spot.label}
               <AvatarStack players={spot.players} size={14} max={3} />
+              <span className="font-semibold text-[#93c5fd]">×{spot.players.length}</span>
             </span>
           ))}
         </div>

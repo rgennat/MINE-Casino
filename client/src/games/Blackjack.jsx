@@ -282,7 +282,7 @@ export default function Blackjack({ state, me, send, offset }) {
         </div>
       </div>
 
-      <div className="sticky bottom-[64px] z-30 mt-3 space-y-2 lg:static">
+      <div className={`mt-3 space-y-2 ${game.phase === 'playing' && game.turn?.playerId === me.id ? 'sticky bottom-[64px] z-30 lg:static' : ''}`}>
         {betting && (
           <div className="rounded-xl border border-line bg-surface p-3">
             <Countdown endsAt={game.phaseEndsAt} totalMs={game.phaseMs} offset={offset} label="Bets close" />
