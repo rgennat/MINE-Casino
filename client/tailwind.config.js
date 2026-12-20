@@ -4,37 +4,28 @@ export default {
   theme: {
     extend: {
       colors: {
-        obsidian: 'var(--obsidian)',
-        slate: {
-          card: 'var(--slate-card)',
-          raised: 'var(--slate-raised)',
-          line: 'var(--slate-line)',
-        },
-        brass: {
-          DEFAULT: 'var(--brass)',
-          light: 'var(--brass-light)',
-          dark: 'var(--brass-dark)',
-        },
-        felt: {
-          DEFAULT: 'var(--felt)',
-          dark: 'var(--felt-dark)',
-          light: 'var(--felt-light)',
-        },
-        ivory: 'var(--ivory)',
-        muted: 'var(--muted)',
-        crimson: { DEFAULT: 'var(--crimson)', text: 'var(--crimson-text)' },
-        emerald: { DEFAULT: 'var(--emerald)', text: 'var(--emerald-text)' },
-        amber: { DEFAULT: 'var(--amber)' },
-        neon: { rose: 'var(--neon-rose)', teal: 'var(--neon-teal)' },
+        bg: 'var(--bg)',
+        surface: { DEFAULT: 'var(--surface)', 2: 'var(--surface-2)', 3: 'var(--surface-3)' },
+        line: { DEFAULT: 'var(--border)', strong: 'var(--border-strong)' },
+        ink: { DEFAULT: 'var(--text)', muted: 'var(--text-muted)', faint: 'var(--text-faint)' },
+        gold: { DEFAULT: 'var(--gold)', strong: 'var(--gold-strong)', soft: 'var(--gold-soft)' },
+        felt: { DEFAULT: 'var(--felt)', deep: 'var(--felt-deep)' },
+        success: { DEFAULT: 'var(--success)', bg: 'var(--success-bg)' },
+        danger: { DEFAULT: 'var(--danger)', bg: 'var(--danger-bg)' },
+        warning: 'var(--warning)',
+        pocket: { red: 'var(--pocket-red)', black: 'var(--pocket-black)', green: 'var(--pocket-green)' },
       },
       fontFamily: {
-        display: ['"Playfair Display"', 'Didot', '"Bodoni 72"', 'Georgia', 'ui-serif', 'serif'],
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        sans: ['"Inter Variable"', 'Inter', 'ui-sans-serif', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
+        display: ['"Playfair Display"', 'Georgia', 'ui-serif', 'serif'],
+      },
+      fontSize: {
+        '2xs': ['11px', '16px'],
       },
       boxShadow: {
-        lift: 'var(--shadow-lift)',
-        float: 'var(--shadow-float)',
-        brass: '0 0 0 1px var(--brass), 0 0 18px -4px rgba(212, 175, 55, 0.55)',
+        1: 'var(--shadow-1)',
+        2: 'var(--shadow-2)',
+        3: 'var(--shadow-3)',
       },
       screens: {
         xs: '400px',

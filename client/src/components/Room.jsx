@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Armchair, Check, Copy, Dices, Disc3, LogOut, ScrollText, Shield, Spade, Trophy, Users, Zap } from 'lucide-react';
 import { socket, emitAck } from '../lib/socket.js';
 import { clearRoom, getHostToken, getSession, setHostToken, setSession } from '../lib/session.js';
+import { useMedia } from '../lib/useMedia.js';
 import { Avatar, ErrorBanner, fmt } from './ui.jsx';
+import Brand from './Brand.jsx';
 import Leaderboard from './Leaderboard.jsx';
 import BetsLog from './BetsLog.jsx';
 import PitBoss from './PitBoss.jsx';
@@ -13,8 +16,13 @@ import Roulette from '../games/Roulette.jsx';
 import Blackjack from '../games/Blackjack.jsx';
 import Craps from '../games/Craps.jsx';
 
-const MODE_LABEL = { lobby: 'Lounge', roulette: 'Roulette', blackjack: 'Blackjack', craps: 'Craps', podium: 'Podium' };
-const MODE_ICON = { lobby: '🛋', roulette: '🎡', blackjack: '🃏', craps: '🎲', podium: '🏆' };
+export const MODE_META = {
+  lobby: { label: 'Lounge', Icon: Armchair },
+  roulette: { label: 'Roulette', Icon: Disc3 },
+  blackjack: { label: 'Blackjack', Icon: Spade },
+  craps: { label: 'Craps', Icon: Dices },
+  podium: { label: 'Podium', Icon: Trophy },
+};
 
 function JoinPrompt({ code, onJoined, notFound }) {
   const [name, setName] = useState('');
@@ -22,7 +30,7 @@ function JoinPrompt({ code, onJoined, notFound }) {
   const [error, setError] = useState(null);
   async function submit(e) {
     e.preventDefault();
-    if (!name.trim()) return setError({ message: 'Add a display name so the table knows who just walked in.', at: Date.now() });
+    if (!name.trim()) return setError({ message: 'Add a display name so the table knows who you are.', at: Date.now() });
     setBusy(true);
     const res = await emitAck('room:join', { code, name });
     setBusy(false);
@@ -30,23 +38,26 @@ function JoinPrompt({ code, onJoined, notFound }) {
     onJoined(res);
   }
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-4">
-      <div className="card-panel brass-frame p-6 text-center">
-        <p className="text-xs uppercase tracking-[0.3em] text-brass">You're invited to</p>
-        <h1 className="neon-text mt-1 font-display text-4xl font-bold">MINE Casino</h1>
-        <p className="mt-2 text-sm text-muted">
-          Room <span className="font-display text-lg tracking-[0.3em] text-ivory">{code}</span>
-        </p>
+    <main className="mx-auto flex min-h-screen w-full max-w-sm flex-col justify-center px-4">
+      <div className="mb-6 text-center">
+        <Brand size="lg" />
+      </div>
+      <div className="panel p-5">
+        <p className="text-sm text-ink-muted">You're invited to room</p>
+        <p className="mt-1 text-2xl font-semibold tracking-[0.3em]">{code}</p>
         {notFound ? (
-          <p className="mt-4 text-sm text-crimson-text">
-            That room has closed or never existed. <Link className="underline" to="/">Open a new one?</Link>
+          <p className="mt-4 text-sm text-danger">
+            This room has closed or doesn't exist.{' '}
+            <Link className="font-semibold underline" to="/">
+              Open a new one
+            </Link>
           </p>
         ) : (
-          <form onSubmit={submit} className="mt-5 space-y-3 text-left">
-            <label className="label" htmlFor="invite-name">Pick a display name</label>
-            <input id="invite-name" className="input" maxLength={16} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Velvet Vic" autoFocus />
+          <form onSubmit={submit} className="mt-5 space-y-3">
+            <label className="label" htmlFor="invite-name">Display name</label>
+            <input id="invite-name" className="input" maxLength={16} value={name} onChange={(e) => setName(e.target.value)} placeholder="Velvet Vic" autoFocus />
             <button className="btn btn-primary w-full" disabled={busy} type="submit">
-              {busy ? 'Finding your seat…' : 'Join the Table'}
+              {busy ? 'Finding your seat…' : 'Join the table'}
             </button>
           </form>
         )}
@@ -60,6 +71,7 @@ export default function Room() {
   const { code: rawCode } = useParams();
   const code = rawCode.toUpperCase();
   const navigate = useNavigate();
+  const isDesktop = useMedia('(min-width: 1024px)');
   const [state, setState] = useState(null);
   const [playerId, setPlayerId] = useState(null);
   const [log, setLog] = useState([]);
@@ -122,13 +134,14 @@ export default function Room() {
     };
     const onLog = (entry) => setLog((l) => [...l, entry].slice(-30));
     const onPayouts = (list) => {
-      const stamp = Date.now();
-      setPayouts((p) => [...p, ...list.map((x, i) => ({ ...x, key: `${stamp}-${i}` }))]);
-      setTimeout(() => setPayouts((p) => p.filter((x) => stamp + 1900 < Date.now() || !x.key.startsWith(String(stamp)))), 2000);
+      const stamp = `${Date.now()}-${Math.random()}`;
+      setPayouts((p) => [...p, ...list.map((x, i) => ({ ...x, batch: stamp, key: `${stamp}-${i}` }))]);
+      setTimeout(() => setPayouts((p) => p.filter((x) => x.batch !== stamp)), 2000);
     };
     const onCelebrate = (c) => {
-      setCelebration({ ...c, key: Date.now() });
-      setTimeout(() => setCelebration((cur) => (cur && Date.now() - cur.key >= 3400 ? null : cur)), 3500);
+      const key = Date.now();
+      setCelebration({ ...c, key });
+      setTimeout(() => setCelebration((cur) => (cur?.key === key ? null : cur)), 3200);
     };
     const onHostToken = ({ code: c, hostToken }) => {
       if (c === code) setHostToken(code, hostToken);
@@ -176,7 +189,7 @@ export default function Room() {
     setTimeout(() => setCopied(false), 1800);
   }
 
-  async function leave() {
+  function leave() {
     socket.emit('room:leave');
     navigate('/');
   }
@@ -185,13 +198,13 @@ export default function Room() {
   if (!state || !me) {
     return (
       <main className="flex min-h-screen items-center justify-center">
-        <p className="neon-text font-display text-2xl">Pulling up a chair…</p>
+        <p className="text-sm text-ink-muted">Joining room {code}…</p>
       </main>
     );
   }
 
   const offset = offsetRef.current;
-  const gameProps = { state, me, send, offset, isHost };
+  const gameProps = { state, me, send, offset, isHost, payouts };
   const stage = (
     <>
       {state.mode === 'lobby' && <Lobby state={state} isHost={isHost} hostSend={hostSend} />}
@@ -203,48 +216,49 @@ export default function Room() {
   );
   const leaderboard = <Leaderboard state={state} me={me} payouts={payouts} />;
   const betsLog = <BetsLog state={state} me={me} log={log} send={send} />;
+  const mode = MODE_META[state.mode];
+  const pendingRebuys = state.players.filter((p) => p.rebuyRequested).length;
 
   return (
     <div className="flex min-h-screen flex-col">
       <Effects celebration={celebration} />
-      <header className="sticky top-0 z-40 border-b border-brass/30 bg-obsidian/95 px-3 py-2 backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2">
-          <Link to="/" className="neon-text font-display text-xl font-bold tracking-wide sm:text-2xl" onClick={(e) => e.preventDefault()}>
-            MINE Casino
-          </Link>
+      <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
+          <Brand />
           <div className="flex items-center gap-1.5">
-            <span className="rounded-lg border border-brass/50 bg-slate-card px-2 py-1 font-display text-lg font-bold tracking-[0.25em]" data-testid="room-code">
+            <span className="rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-sm font-semibold tracking-[0.2em]" data-testid="room-code" aria-label={`Room code ${code}`}>
               {code}
             </span>
-            <button type="button" className="btn btn-ghost px-3 text-xs" onClick={copyInvite}>
-              {copied ? 'Copied!' : 'Copy Invite Link'}
+            <button type="button" className="btn btn-secondary px-3" onClick={copyInvite} aria-label="Copy Invite Link">
+              {copied ? <Check size={16} className="text-success" /> : <Copy size={16} />}
+              <span className="hidden xs:inline">{copied ? 'Copied' : 'Copy Invite Link'}</span>
             </button>
           </div>
-          <span className="rounded-full border border-slate-line bg-slate-card px-3 py-1 text-xs font-semibold uppercase tracking-wider text-brass-light">
-            <span aria-hidden="true">{MODE_ICON[state.mode]}</span> {MODE_LABEL[state.mode]}
+          <span className="badge hidden py-1 text-ink sm:inline-flex">
+            <mode.Icon size={13} aria-hidden="true" /> {mode.label}
           </span>
-          <div className="ml-auto flex items-center gap-2">
-            <Avatar id={me.avatar} size={34} />
-            <div className="leading-tight">
-              <div className="max-w-[110px] truncate text-sm font-semibold">
-                {me.name} {isHost && <span title="Pit Boss">👑</span>}
-              </div>
-              <div className="text-xs text-muted">
-                <span className="font-semibold text-brass-light" data-testid="my-chips">{fmt(me.chips)}</span> chips • {me.buyIns} buy-in{me.buyIns === 1 ? '' : 's'}
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            <Avatar id={me.avatar} size={32} />
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-sm font-semibold">{me.name}</div>
+              <div className="text-xs text-ink-muted">
+                <span className="font-semibold text-gold tabular" data-testid="my-chips">{fmt(me.chips)}</span> chips · {me.buyIns} buy-in{me.buyIns === 1 ? '' : 's'}
               </div>
             </div>
             {me.canRebuy && (
-              <button type="button" className="btn btn-danger px-3 text-xs" disabled={me.rebuyRequested} onClick={() => send('rebuy:request')}>
-                {me.rebuyRequested ? 'Rebuy pending…' : 'Request Rebuy'}
+              <button type="button" className="btn btn-danger px-3" disabled={me.rebuyRequested} onClick={() => send('rebuy:request')}>
+                {me.rebuyRequested ? 'Pending' : 'Request Rebuy'}
               </button>
             )}
             {isHost && (
-              <button type="button" className="btn btn-primary px-3 text-xs" onClick={() => setHostOpen(true)}>
-                Pit Boss
+              <button type="button" className="btn btn-primary relative px-3" onClick={() => setHostOpen(true)} aria-label="Pit Boss">
+                <Shield size={16} aria-hidden="true" />
+                <span className="hidden sm:inline">Pit Boss</span>
+                {pendingRebuys > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{pendingRebuys}</span>}
               </button>
             )}
-            <button type="button" className="btn btn-ghost hidden px-3 text-xs sm:inline-flex" onClick={leave}>
-              Leave
+            <button type="button" className="btn btn-quiet hidden px-3 sm:inline-flex" onClick={leave} aria-label="Leave room">
+              <LogOut size={16} />
             </button>
           </div>
         </div>
@@ -252,47 +266,48 @@ export default function Room() {
 
       <div className="px-3">
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
-        {state.finalShowdown && (
-          <div className="anim-banner mx-auto mt-2 max-w-3xl rounded-xl border-2 border-brass bg-gradient-to-r from-[#3a0d16] via-[#5a1420] to-[#3a0d16] px-4 py-2 text-center font-display text-lg font-bold uppercase tracking-[0.12em] text-brass-light shadow-brass" role="status">
-            FINAL SHOWDOWN — NO MAX BETS!
+        {state.finalShowdown ? (
+          <div className="anim-in mx-auto mt-3 flex max-w-3xl items-center justify-center gap-2 rounded-xl border border-gold/50 bg-gold-soft px-4 py-2 text-center text-sm font-bold uppercase tracking-[0.12em] text-gold" role="status">
+            <Zap size={16} aria-hidden="true" /> FINAL SHOWDOWN — NO MAX BETS!
           </div>
-        )}
-        {!state.finalShowdown && state.noMaxBets && (
-          <div className="mx-auto mt-2 max-w-3xl rounded-lg border border-brass/50 px-3 py-1 text-center text-xs font-semibold uppercase tracking-wider text-brass-light">No Max Bets is on</div>
+        ) : (
+          state.noMaxBets && <div className="mx-auto mt-3 max-w-3xl rounded-lg border border-line px-3 py-1.5 text-center text-xs font-semibold text-gold">No Max Bets is on</div>
         )}
       </div>
 
-      {/* Desktop: 3 columns */}
-      <main className="mx-auto hidden w-full max-w-[1600px] flex-1 grid-cols-[260px_minmax(0,1fr)_320px] gap-3 p-3 lg:grid">
-        <aside className="min-w-0">{leaderboard}</aside>
-        <section className="min-w-0">{stage}</section>
-        <aside className="min-w-0">{betsLog}</aside>
-      </main>
-
-      {/* Mobile / tablet: one panel at a time */}
-      <main className="flex-1 p-2 pb-24 lg:hidden">
-        {tab === 'table' && stage}
-        {tab === 'board' && leaderboard}
-        {tab === 'bets' && betsLog}
-      </main>
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-brass/30 bg-obsidian/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Room sections">
-        {[
-          ['table', 'Table', MODE_ICON[state.mode]],
-          ['board', `Leaderboard (${state.players.length})`, '🏅'],
-          ['bets', 'My Bets & Log', '📜'],
-        ].map(([id, label, icon]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            aria-current={tab === id ? 'page' : undefined}
-            className={`flex min-h-[56px] flex-col items-center justify-center text-xs font-semibold ${tab === id ? 'text-brass-light' : 'text-muted'}`}
-          >
-            <span aria-hidden="true" className="text-lg leading-none">{icon}</span>
-            {label}
-          </button>
-        ))}
-      </nav>
+      {isDesktop ? (
+        <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-[248px_minmax(0,1fr)_300px] gap-4 p-4 xl:grid-cols-[272px_minmax(0,1fr)_320px]">
+          <aside className="min-w-0">{leaderboard}</aside>
+          <section className="min-w-0">{stage}</section>
+          <aside className="min-w-0">{betsLog}</aside>
+        </main>
+      ) : (
+        <>
+          <main className="w-full min-w-0 flex-1 p-3 pb-24">
+            {tab === 'table' && stage}
+            {tab === 'board' && leaderboard}
+            {tab === 'bets' && betsLog}
+          </main>
+          <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur" aria-label="Room sections">
+            {[
+              ['table', 'Table', mode.Icon],
+              ['board', `Leaderboard (${state.players.length})`, Users],
+              ['bets', 'My Bets & Log', ScrollText],
+            ].map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id)}
+                aria-current={tab === id ? 'page' : undefined}
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${tab === id ? 'text-gold' : 'text-ink-muted'}`}
+              >
+                <Icon size={20} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
 
       {isHost && hostOpen && <PitBoss state={state} me={me} hostSend={hostSend} onClose={() => setHostOpen(false)} />}
     </div>

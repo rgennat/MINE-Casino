@@ -335,6 +335,18 @@ export function createEngine({ io, saver, initialRooms = {} }) {
     api.broadcast(room);
   }
 
+  function findByName(room, name) {
+    const key = cleanName(name).toLowerCase();
+    return Object.values(room.players).find((p) => p.name.toLowerCase() === key) || null;
+  }
+
+  /** Reattach a returning (offline) player by name. Fresh credentials lock out whatever tab held the old ones. */
+  function reclaim(room, player) {
+    player.sessionId = randomUUID();
+    if (room.hostId === player.id) room.hostToken = randomUUID();
+    return player;
+  }
+
   function joinPayload(room, player) {
     return {
       ok: true,
@@ -455,11 +467,18 @@ export function createEngine({ io, saver, initialRooms = {} }) {
       let player = payload?.sessionId ? Object.values(room.players).find((p) => p.sessionId === payload.sessionId) : null;
       let announce = true;
       if (!player) {
-        announce = false;
-        if (!cleanName(payload?.name)) return reply(ack, { ok: false, needProfile: true });
-        if (Object.keys(room.players).length >= MAX_PLAYERS) return reply(ack, { ok: false, error: 'This table is full (10 players). Ask the Pit Boss for a new room!' });
-        player = newPlayer(room, payload.name);
-        api.log(room, `${player.name} walks in, fresh ${room.settings.startingChips.toLocaleString()} chips in hand.`, 'pit');
+        const name = cleanName(payload?.name);
+        if (!name) return reply(ack, { ok: false, needProfile: true });
+        const existing = findByName(room, name);
+        if (existing?.online) return reply(ack, { ok: false, nameTaken: true, error: `The name "${existing.name}" is already in use at this table. Pick another one.` });
+        if (existing) {
+          player = reclaim(room, existing);
+        } else {
+          announce = false;
+          if (Object.keys(room.players).length >= MAX_PLAYERS) return reply(ack, { ok: false, error: 'This table is full (10 players). Ask the Pit Boss for a new room!' });
+          player = newPlayer(room, name);
+          api.log(room, `${player.name} walks in, fresh ${room.settings.startingChips.toLocaleString()} chips in hand.`, 'pit');
+        }
       }
       if (socket.data.code && (socket.data.code !== code || socket.data.playerId !== player.id)) detach(socket);
       if (socket.data.code !== code) attach(socket, room, player, announce);
