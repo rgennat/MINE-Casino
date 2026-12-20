@@ -4,12 +4,13 @@ import { AVATARS, Avatar, ChipSelector, MiniStack, Popover, fmt, useElementWidth
 
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
-function Die({ value, rolling, idx }) {
+function Die({ value, rolling, landing, idx }) {
   return (
     <div
-      className={`grid h-11 w-11 grid-cols-3 grid-rows-3 gap-0.5 rounded-lg bg-[#f8fafc] p-1.5 shadow-2 ${rolling ? 'anim-dice' : ''}`}
-      style={{ '--dx': idx ? '60px' : '-60px' }}
-      aria-label={`Die showing ${value}`}
+      className={`grid h-11 w-11 grid-cols-3 grid-rows-3 gap-0.5 rounded-lg bg-[#f8fafc] p-1.5 shadow-2 ${rolling ? 'anim-dice-roll' : landing ? 'anim-dice-land' : ''}`}
+      style={{ '--dx': idx ? '6px' : '-6px', animationDelay: rolling ? `${idx * -90}ms` : undefined }}
+      aria-label={rolling ? 'Die rolling' : `Die showing ${value}`}
+      data-value={rolling ? undefined : value}
     >
       {Array.from({ length: 9 }).map((_, i) => (
         <span key={i} className={`rounded-full ${PIPS[value]?.includes(i) ? 'bg-[#111827]' : ''}`} />
@@ -62,23 +63,35 @@ const POINT_ODDS = { 4: '9 to 5', 10: '9 to 5', 5: '7 to 5', 9: '7 to 5', 6: '7 
 export default function Craps({ state, me, send }) {
   const game = state.game;
   const [chip, setChip] = useState(25);
-  const [rolling, setRolling] = useState(false);
   const [ref, width] = useElementWidth();
-  const lastRoll = useRef(game.rollId);
+  const rolling = game.phase === 'rolling';
+  const [tumbleFaces, setTumbleFaces] = useState(game.dice);
+  const [landing, setLanding] = useState(false);
+  const landedRoll = useRef(game.lastRoll?.rollId ?? game.rollId);
   const open = game.phase === 'open';
   const isShooter = game.shooterId === me.id;
   const shooter = state.players.find((p) => p.id === game.shooterId);
   const point = game.point;
   const wide = width >= 640;
 
+  // The server only reveals the dice when the roll resolves, so tumble random faces until then and
+  // land on game.dice — the faces shown at rest are always the server's roll.
   useEffect(() => {
-    if (game.rollId !== lastRoll.current) {
-      lastRoll.current = game.rollId;
-      setRolling(true);
-      const id = setTimeout(() => setRolling(false), 1250);
-      return () => clearTimeout(id);
-    }
-  }, [game.rollId]);
+    if (!rolling) return;
+    const face = () => 1 + Math.floor(Math.random() * 6);
+    const id = setInterval(() => setTumbleFaces([face(), face()]), 90);
+    return () => clearInterval(id);
+  }, [rolling]);
+
+  const resolvedId = game.lastRoll?.rollId;
+  useEffect(() => {
+    if (rolling || resolvedId == null || resolvedId === landedRoll.current) return;
+    landedRoll.current = resolvedId;
+    setLanding(true);
+    const id = setTimeout(() => setLanding(false), 450);
+    return () => clearTimeout(id);
+  }, [rolling, resolvedId]);
+  const shownDice = rolling ? tumbleFaces : game.dice;
 
   const betsOn = (type, number = null) => game.bets.filter((b) => b.type === type && (number == null || b.number === number));
   const mineOn = (type, number = null) => betsOn(type, number).some((b) => b.playerId === me.id);
@@ -135,9 +148,9 @@ export default function Craps({ state, me, send }) {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex gap-2" aria-live="polite">
-            <Die value={game.dice[0]} rolling={rolling} idx={0} />
-            <Die value={game.dice[1]} rolling={rolling} idx={1} />
+          <div className="flex gap-2" aria-live="polite" data-testid="craps-dice" data-rolling={rolling || undefined}>
+            <Die value={shownDice[0]} rolling={rolling} landing={landing} idx={0} />
+            <Die value={shownDice[1]} rolling={rolling} landing={landing} idx={1} />
           </div>
           <button type="button" className="btn btn-primary flex-1 sm:min-w-[128px] sm:flex-none" disabled={!open || !isShooter || game.bets.length === 0} onClick={() => send('craps:roll')}>
             <Dices size={18} aria-hidden="true" />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, Copy, LogOut, ScrollText, Shield, Users, Zap } from 'lucide-react';
+import { LogOut, ScrollText, Shield, Users, Zap } from 'lucide-react';
 import { MODE_META } from '../lib/modes.js';
 import { socket, emitAck } from '../lib/socket.js';
 import { clearRoom, getHostToken, getSession, setHostToken, setSession } from '../lib/session.js';
@@ -76,7 +76,6 @@ export default function Room() {
   const [error, setError] = useState(null);
   const [tab, setTab] = useState('table');
   const [hostOpen, setHostOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [payouts, setPayouts] = useState([]);
   const [celebration, setCelebration] = useState(null);
   const offsetRef = useRef(0);
@@ -174,18 +173,8 @@ export default function Room() {
   const me = useMemo(() => state?.players.find((p) => p.id === playerId) || null, [state, playerId]);
   const isHost = !!state && state.hostId === playerId && !!getHostToken(code);
 
-  async function copyInvite() {
-    const url = `${window.location.origin}/room/${code}`;
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      window.prompt('Copy this invite link', url);
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  }
-
   function leave() {
+    if (!window.confirm('Leave this room? Your chips stay saved and you can rejoin with the room code.')) return;
     socket.emit('room:leave');
     navigate('/');
   }
@@ -211,46 +200,67 @@ export default function Room() {
     </>
   );
   const leaderboard = <Leaderboard state={state} me={me} payouts={payouts} />;
-  const betsLog = <BetsLog state={state} me={me} log={log} send={send} />;
+  const betsLog = <BetsLog state={state} me={me} log={log} send={send} mobile={!isDesktop} />;
   const mode = MODE_META[state.mode];
 
   return (
     <div className="flex min-h-screen flex-col">
       <Effects celebration={celebration} />
       <Notices meId={me.id} />
-      <header className="sticky top-0 z-40 border-b border-line bg-[rgba(11,14,19,0.95)] backdrop-blur">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
-          <Brand />
-          <div className="flex items-center gap-1.5">
+      <header className="sticky top-0 z-40 border-b border-line bg-[rgba(11,14,19,0.95)] backdrop-blur" data-testid="room-header">
+        {isDesktop ? (
+          <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-2">
+            <Brand />
             <span className="rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-sm font-semibold tracking-[0.2em]" data-testid="room-code" aria-label={`Room code ${code}`}>
               {code}
             </span>
-            <button type="button" className="btn btn-secondary px-3" onClick={copyInvite} aria-label="Copy Invite Link">
-              {copied ? <Check size={16} className="text-success" /> : <Copy size={16} />}
-              <span className="hidden xs:inline">{copied ? 'Copied' : 'Copy Invite Link'}</span>
-            </button>
-          </div>
-          <span className="badge hidden py-1 text-ink sm:inline-flex">
-            <mode.Icon size={13} aria-hidden="true" /> {mode.label}
-          </span>
-          <div className="ml-auto flex min-w-0 items-center gap-2">
-            <Avatar id={me.avatar} size={32} />
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-sm font-semibold">{me.name}</div>
-              <div className="text-xs text-ink-muted">
-                <span className="font-semibold text-gold tabular" data-testid="my-chips">{fmt(me.chips)}</span> chips · {me.buyIns} buy-in{me.buyIns === 1 ? '' : 's'}
+            <span className="badge py-1 text-ink">
+              <mode.Icon size={13} aria-hidden="true" /> {mode.label}
+            </span>
+            <div className="ml-auto flex min-w-0 items-center gap-2">
+              <Avatar id={me.avatar} size={32} />
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-sm font-semibold">{me.name}</div>
+                <div className="text-xs text-ink-muted">
+                  <span className="font-semibold text-gold tabular" data-testid="my-chips">{fmt(me.chips)}</span> chips · {me.buyIns} buy-in{me.buyIns === 1 ? '' : 's'}
+                </div>
               </div>
+              {isHost && (
+                <button type="button" className="btn btn-primary relative px-3" onClick={() => setHostOpen(true)} aria-label="Pit Boss">
+                  <Shield size={16} aria-hidden="true" />
+                  <span>Pit Boss</span>
+                </button>
+              )}
+              <button type="button" className="btn btn-quiet px-3" onClick={leave} aria-label="Leave room" title="Leave room">
+                <LogOut size={16} />
+              </button>
             </div>
-            {isHost && (
-              <button type="button" className="btn btn-primary relative px-3" onClick={() => setHostOpen(true)} aria-label="Pit Boss">
-                <Shield size={16} aria-hidden="true" />
-                <span className="hidden sm:inline">Pit Boss</span>              </button>
-            )}
-            <button type="button" className="btn btn-quiet hidden px-3 sm:inline-flex" onClick={leave} aria-label="Leave room">
-              <LogOut size={16} />
-            </button>
           </div>
-        </div>
+        ) : (
+          <div className="flex h-12 items-center gap-1.5 px-2.5">
+            <Brand size="sm" />
+            <span className="shrink-0 rounded-md border border-line-strong bg-surface-2 px-1.5 py-0.5 text-[11px] font-semibold tracking-[0.12em]" data-testid="room-code" aria-label={`Room code ${code}`}>
+              {code}
+            </span>
+            <div className="ml-auto flex min-w-0 items-center gap-1.5">
+              <Avatar id={me.avatar} size={24} />
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-[11px] font-semibold">{me.name}</div>
+                <div className="truncate text-[11px] font-semibold text-gold tabular" data-testid="my-chips" aria-label={`${fmt(me.chips)} chips, ${me.buyIns} buy-ins`}>
+                  {fmt(me.chips)}
+                </div>
+              </div>
+              {isHost && (
+                <button type="button" className="btn btn-primary relative h-8 min-h-0 w-8 shrink-0 px-0" onClick={() => setHostOpen(true)} aria-label="Pit Boss">
+                  <Shield size={15} aria-hidden="true" />
+                </button>
+              )}
+              <button type="button" className="btn btn-secondary h-8 min-h-0 w-8 shrink-0 px-0" onClick={leave} aria-label="Leave room" title="Leave room" data-testid="leave-room">
+                <LogOut size={15} />
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       <div className="px-3">
@@ -276,7 +286,7 @@ export default function Room() {
           <main className="w-full min-w-0 flex-1 p-3 pb-24">
             {tab === 'table' && (
               <>
-                {state.game && <ActiveBetsStrip state={state} me={me} onOpen={() => setTab('bets')} />}
+                {state.game && state.mode === 'craps' && <ActiveBetsStrip state={state} me={me} onOpen={() => setTab('bets')} />}
                 {stage}
               </>
             )}
