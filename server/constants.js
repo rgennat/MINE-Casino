@@ -12,6 +12,7 @@ export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 export const SAVE_DEBOUNCE_MS = 2500;
 
+export const ROULETTE_CLOSED_MS = 5000;
 export const ROULETTE_SPIN_MS = 3500;
 export const ROULETTE_RESULTS_MS = 5000;
 export const BJ_DEAL_STAGGER_MS = 160;
