@@ -19,6 +19,11 @@ export function activeBet(room, playerId) {
   return playerTotal(st(room), playerId);
 }
 
+/** Bets are closed and the result is not yet settled. */
+export function inRound(room) {
+  return !['idle', 'betting', 'results'].includes(st(room).phase);
+}
+
 export function start(engine, room) {
   const s = st(room);
   s.bets = [];
@@ -82,6 +87,7 @@ function settle(engine, room) {
   s.bets = [];
   s.phase = 'results';
   s.phaseEndsAt = Date.now() + ROULETTE_RESULTS_MS;
+  engine.roundEnded(room);
   engine.schedule(room, ROULETTE_RESULTS_MS, () => {
     start(engine, room);
     engine.broadcast(room);

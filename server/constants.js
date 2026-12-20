@@ -7,6 +7,7 @@ export const MAX_PLAYERS = 10;
 export const REBUY_CHIPS = 1000;
 export const LOG_CAP = 30;
 export const RECENT_BETS_CAP = 10;
+export const STREAK_ALERT = 3;
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 export const SAVE_DEBOUNCE_MS = 2500;

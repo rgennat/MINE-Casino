@@ -54,6 +54,11 @@ function draw(s) {
   return { r: c.r, s: c.s, i: s.dealCount++ };
 }
 
+/** Cards are out and the hand is not yet settled. */
+export function inRound(room) {
+  return !['idle', 'betting', 'results'].includes(st(room).phase);
+}
+
 export function start(engine, room) {
   const s = st(room);
   s.bets = {};
@@ -270,6 +275,7 @@ function settle(engine, room) {
   engine.payouts(room, payouts);
   s.phase = 'results';
   s.phaseEndsAt = Date.now() + BJ_RESULTS_MS;
+  engine.roundEnded(room);
   engine.schedule(room, BJ_RESULTS_MS, () => {
     start(engine, room);
     engine.broadcast(room);

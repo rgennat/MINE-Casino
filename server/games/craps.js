@@ -37,6 +37,11 @@ function passDice(room) {
   s.pointsMade = 0;
 }
 
+/** A craps round is a single roll: the dice are in the air. */
+export function inRound(room) {
+  return st(room).phase === 'rolling';
+}
+
 export function start(engine, room) {
   const s = st(room);
   s.phase = 'open';
@@ -118,6 +123,7 @@ function resolve(engine, room) {
   }
   s.phase = 'open';
   engine.payouts(room, payouts);
+  engine.roundEnded(room);
   engine.broadcast(room);
 }
 

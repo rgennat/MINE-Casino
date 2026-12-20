@@ -11,6 +11,7 @@ import {
   ROOM_CODE_ALPHABET,
   ROOM_TTL_MS,
   ROUND_CAP,
+  STREAK_ALERT,
 } from './constants.js';
 import * as roulette from './games/roulette.js';
 import * as blackjack from './games/blackjack.js';
@@ -98,11 +99,18 @@ export function createEngine({ io, saver, initialRooms = {} }) {
       return null;
     },
 
+    notice(room, payload) {
+      io.to(room.code).emit('room:notice', { id: randomUUID().slice(0, 8), ...payload });
+    },
+
+    /** Called once per player per settled round with the net of all their bets in it. Pushes (net 0) leave the streak untouched. */
     recordResult(room, player, { game, label, net, wagered }) {
       const outcome = net > 0 ? 'W' : net < 0 ? 'L' : 'P';
       player.recentBets = [{ id: randomUUID().slice(0, 8), game, label, net, outcome, ts: Date.now() }, ...player.recentBets].slice(0, RECENT_BETS_CAP);
-      if (net > 0) player.streak = player.streak > 0 ? player.streak + 1 : 1;
-      else if (net < 0) player.streak = player.streak < 0 ? player.streak - 1 : -1;
+      const prev = player.streak || 0;
+      if (net > 0) player.streak = prev > 0 ? prev + 1 : 1;
+      else if (net < 0) player.streak = prev < 0 ? prev - 1 : -1;
+      if (player.streak !== prev) announceStreak(room, player, prev);
       const s = player.stats;
       s.totalWagered += wagered;
       s.biggestWin = Math.max(s.biggestWin, net);
@@ -119,7 +127,53 @@ export function createEngine({ io, saver, initialRooms = {} }) {
       room.lastActivity = Date.now();
       saver.schedule();
     },
+
+    /** Games call this once a round has settled; queued buy-ins land here. */
+    roundEnded(room) {
+      for (const id of room.playerOrder) {
+        const p = room.players[id];
+        if (!p?.rebuyRequested) continue;
+        p.rebuyRequested = false;
+        if (buyInError(room, p)) api.log(room, `${p.name}'s queued buy-in was dropped — no longer eligible.`, 'system');
+        else grantBuyIn(room, p);
+      }
+    },
   };
+
+  function announceStreak(room, player, prev) {
+    const n = Math.abs(player.streak);
+    if (n >= STREAK_ALERT) {
+      const hot = player.streak > 0;
+      const text = hot ? `${player.name} is on fire — ${n} wins in a row!` : `${player.name} is ice cold — ${n} losses in a row.`;
+      api.log(room, text, hot ? 'win' : 'pit');
+      api.notice(room, { kind: hot ? 'hot' : 'cold', playerId: player.id, streak: player.streak, text });
+    } else if (Math.abs(prev) >= STREAK_ALERT) {
+      api.log(room, prev > 0 ? `${player.name}'s ${prev}-win heater cools off.` : `${player.name} snaps a ${-prev}-loss skid!`, 'system');
+    }
+  }
+
+  function roundInProgress(room) {
+    const g = GAMES[room.mode];
+    return !!g && g.inRound(room);
+  }
+
+  function buyInError(room, player) {
+    if (player.chips >= MIN_BET) return `Buy-ins open once you are under ${MIN_BET} chips.`;
+    if (player.buyIns > room.settings.maxRebuys) return 'You have used every buy-in for this room.';
+    if (activeBetFor(room, player.id) > 0) return 'You still have bets on the table — buy in once they settle.';
+    return null;
+  }
+
+  function grantBuyIn(room, p) {
+    p.chips += REBUY_CHIPS;
+    p.buyIns += 1;
+    p.stats.totalRebuys += 1;
+    p.stats.bankIn += REBUY_CHIPS;
+    const text = `${p.name} buys in for another ${REBUY_CHIPS.toLocaleString()} chips (buy-in #${p.buyIns}).`;
+    api.log(room, text, 'pit');
+    api.notice(room, { kind: 'buyin', playerId: p.id, text });
+    api.payouts(room, [{ playerId: p.id, delta: REBUY_CHIPS, kind: 'rebuy' }]);
+  }
 
   // Restored rooms: nobody is connected yet, and any round cut off by a restart is voided and refunded.
   for (const room of Object.values(rooms)) {
@@ -127,6 +181,7 @@ export function createEngine({ io, saver, initialRooms = {} }) {
     room.sockets = {};
     for (const p of Object.values(room.players)) p.online = false;
     for (const g of Object.values(GAMES)) g.stop(api, room);
+    api.roundEnded(room);
   }
 
   function newCode() {
@@ -244,6 +299,7 @@ export function createEngine({ io, saver, initialRooms = {} }) {
       minBet: MIN_BET,
       maxBet: room.noMaxBets ? null : ROUND_CAP,
       rebuyChips: REBUY_CHIPS,
+      roundInProgress: roundInProgress(room),
       maxPlayers: MAX_PLAYERS,
       serverNow: Date.now(),
       players: room.playerOrder
@@ -275,6 +331,7 @@ export function createEngine({ io, saver, initialRooms = {} }) {
     const cur = GAMES[room.mode];
     api.clearTimer(room);
     if (cur) cur.stop(api, room);
+    api.roundEnded(room);
     room.mode = mode;
     const next = GAMES[mode];
     if (next) next.start(api, room);
@@ -380,24 +437,6 @@ export function createEngine({ io, saver, initialRooms = {} }) {
       api.celebrate(room, { kind: 'showdown', text: 'FINAL SHOWDOWN — NO MAX BETS!' });
       return null;
     },
-    rebuy(room, host, { playerId, approve }) {
-      const p = room.players[playerId];
-      if (!p) return 'No such player.';
-      if (!approve) {
-        p.rebuyRequested = false;
-        api.log(room, `The bank politely declines ${p.name}'s rebuy. Tough crowd.`, 'pit');
-        return null;
-      }
-      if (p.buyIns > room.settings.maxRebuys) return `${p.name} has used every rebuy (${room.settings.maxRebuys}).`;
-      p.chips += REBUY_CHIPS;
-      p.buyIns += 1;
-      p.rebuyRequested = false;
-      p.stats.totalRebuys += 1;
-      p.stats.bankIn += REBUY_CHIPS;
-      api.log(room, `The bank fronts ${p.name} another ${REBUY_CHIPS.toLocaleString()} chips. Back in action!`, 'pit');
-      api.payouts(room, [{ playerId: p.id, delta: REBUY_CHIPS, kind: 'rebuy' }]);
-      return null;
-    },
     adjust(room, host, { playerId, delta }) {
       const p = room.players[playerId];
       if (!p) return 'No such player.';
@@ -420,8 +459,9 @@ export function createEngine({ io, saver, initialRooms = {} }) {
       if (!g) return 'Nothing to reset in the lounge.';
       api.clearTimer(room);
       g.stop(api, room);
-      g.start(api, room);
       api.log(room, `${host.name} resets the round — all bets returned. Clean slate!`, 'pit');
+      api.roundEnded(room);
+      g.start(api, room);
       return null;
     },
     transfer(room, host, { playerId }) {
@@ -524,12 +564,17 @@ export function createEngine({ io, saver, initialRooms = {} }) {
       return null;
     });
 
+    // Buy-ins are approved automatically but only land between rounds; a mid-round request is queued for roundEnded().
     withPlayer('rebuy:request', (room, player) => {
-      if (player.chips >= MIN_BET) return `Rebuys open once you are under ${MIN_BET} chips.`;
-      if (player.buyIns > room.settings.maxRebuys) return 'You have used every rebuy for this room.';
-      if (player.rebuyRequested) return 'Your rebuy request is already with the Pit Boss.';
-      player.rebuyRequested = true;
-      api.log(room, `${player.name} waves for the Pit Boss — rebuy requested!`, 'pit');
+      if (player.rebuyRequested) return 'Your buy-in is already queued for the end of this round.';
+      const err = buyInError(room, player);
+      if (err) return err;
+      if (roundInProgress(room)) {
+        player.rebuyRequested = true;
+        api.log(room, `${player.name}'s buy-in is queued — chips land when this round ends.`, 'system');
+        return null;
+      }
+      grantBuyIn(room, player);
       return null;
     });
 

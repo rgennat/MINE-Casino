@@ -70,6 +70,10 @@ function setup(order, chips = 1000) {
     log() {},
     pushHistory() {},
     payouts() {},
+    roundsEnded: 0,
+    roundEnded() {
+      engine.roundsEnded += 1;
+    },
     celebrations: [],
     celebrate(_r, p) {
       engine.celebrations.push(p);

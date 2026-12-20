@@ -17,6 +17,9 @@ export default function Lobby({ state, isHost, hostSend }) {
         <p className="mx-auto mt-2 max-w-lg text-sm text-ink-muted">
           Everyone starts with {fmt(state.settings.startingChips)} chips. Share the room code or invite link. Up to {state.maxPlayers} players share this wallet.
         </p>
+        <p className="mx-auto mt-3 max-w-lg rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink" data-testid="lounge-rules">
+          The Pit Boss moves the whole table between Roulette, Blackjack and Craps whenever they like. Whoever holds the most chips at the end of the night wins everyone's buy-ins.
+        </p>
       </div>
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         {GAMES.map(([mode, title, blurb]) => {
