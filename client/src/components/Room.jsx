@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Armchair, Check, Copy, Dices, Disc3, LogOut, ScrollText, Shield, Spade, Trophy, Users, Zap } from 'lucide-react';
+import { Check, Copy, LogOut, ScrollText, Shield, Users, Zap } from 'lucide-react';
+import { MODE_META } from '../lib/modes.js';
 import { socket, emitAck } from '../lib/socket.js';
 import { clearRoom, getHostToken, getSession, setHostToken, setSession } from '../lib/session.js';
 import { useMedia } from '../lib/useMedia.js';
@@ -12,17 +13,10 @@ import PitBoss from './PitBoss.jsx';
 import Lobby from './Lobby.jsx';
 import Podium from './Podium.jsx';
 import Effects from './Effects.jsx';
+import { ActiveBetsStrip } from './ActiveBets.jsx';
 import Roulette from '../games/Roulette.jsx';
 import Blackjack from '../games/Blackjack.jsx';
 import Craps from '../games/Craps.jsx';
-
-export const MODE_META = {
-  lobby: { label: 'Lounge', Icon: Armchair },
-  roulette: { label: 'Roulette', Icon: Disc3 },
-  blackjack: { label: 'Blackjack', Icon: Spade },
-  craps: { label: 'Craps', Icon: Dices },
-  podium: { label: 'Podium', Icon: Trophy },
-};
 
 function JoinPrompt({ code, onJoined, notFound }) {
   const [name, setName] = useState('');
@@ -222,7 +216,7 @@ export default function Room() {
   return (
     <div className="flex min-h-screen flex-col">
       <Effects celebration={celebration} />
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-line bg-[rgba(11,14,19,0.95)] backdrop-blur">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
           <Brand />
           <div className="flex items-center gap-1.5">
@@ -267,7 +261,7 @@ export default function Room() {
       <div className="px-3">
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
         {state.finalShowdown ? (
-          <div className="anim-in mx-auto mt-3 flex max-w-3xl items-center justify-center gap-2 rounded-xl border border-gold/50 bg-gold-soft px-4 py-2 text-center text-sm font-bold uppercase tracking-[0.12em] text-gold" role="status">
+          <div className="anim-in mx-auto mt-3 flex max-w-3xl items-center justify-center gap-2 rounded-xl border border-gold bg-gold-soft px-4 py-2 text-center text-sm font-bold uppercase tracking-[0.12em] text-gold" role="status">
             <Zap size={16} aria-hidden="true" /> FINAL SHOWDOWN — NO MAX BETS!
           </div>
         ) : (
@@ -284,11 +278,16 @@ export default function Room() {
       ) : (
         <>
           <main className="w-full min-w-0 flex-1 p-3 pb-24">
-            {tab === 'table' && stage}
+            {tab === 'table' && (
+              <>
+                {state.game && <ActiveBetsStrip state={state} me={me} onOpen={() => setTab('bets')} />}
+                {stage}
+              </>
+            )}
             {tab === 'board' && leaderboard}
             {tab === 'bets' && betsLog}
           </main>
-          <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur" aria-label="Room sections">
+          <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-line bg-[rgba(11,14,19,0.95)] pb-[env(safe-area-inset-bottom)] backdrop-blur" aria-label="Room sections">
             {[
               ['table', 'Table', mode.Icon],
               ['board', `Leaderboard (${state.players.length})`, Users],

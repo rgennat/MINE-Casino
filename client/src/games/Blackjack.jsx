@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Avatar, ChipSelector, Countdown, MiniStack, PlayingCard, fmt } from '../components/ui.jsx';
+import { Hand, Layers, ShieldCheck, ShieldQuestion, Split, Trash2 } from 'lucide-react';
+import { Avatar, ChipSelector, Countdown, MiniStack, PlayingCard, fmt, useElementWidth } from '../components/ui.jsx';
 import { useNow } from '../lib/useClock.js';
 
 const STAGGER = 160;
-
 const dealStart = new Map();
 
 /** Cards appear one at a time in deal order (by card index) while the server is in the dealing phase. */
@@ -18,9 +18,9 @@ function useDealReveal(game) {
   return Math.floor((now - dealStart.get(game.roundId)) / STAGGER) + 1;
 }
 
-function CardRow({ cards, revealed, size = '', flipLast = false }) {
+function CardRow({ cards, revealed, size = '', flipLast = false, overlap = '-space-x-3' }) {
   return (
-    <div className="flex -space-x-3">
+    <div className={`flex ${overlap}`}>
       {cards.map((c, i) =>
         c.i < revealed ? (
           <PlayingCard key={c.i} card={c} size={size} className={`${c.hidden ? '' : 'anim-deal'} ${flipLast && i === cards.length - 1 && !c.hidden ? 'anim-flip' : ''}`} style={{ zIndex: i }} />
@@ -30,61 +30,156 @@ function CardRow({ cards, revealed, size = '', flipLast = false }) {
   );
 }
 
-function outcomeLabel(h) {
-  if (!h.outcome) return null;
-  return { blackjack: 'Blackjack!', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' }[h.outcome];
+const OUTCOME = {
+  blackjack: ['Blackjack', 'bg-[#15803d] text-white'],
+  win: ['Win', 'bg-[#15803d] text-white'],
+  push: ['Push', 'bg-[#475569] text-white'],
+  lose: ['Lose', 'bg-[#7f1d1d] text-red-100'],
+  bust: ['Bust', 'bg-[#7f1d1d] text-red-100'],
+};
+
+/** Which players get a seat right now: everyone online, plus anyone offline whose hand has not settled. */
+export function tableSeats(state) {
+  const game = state.game;
+  const betting = game.phase === 'betting' || game.phase === 'idle';
+  const dealt = new Map(game.seats.map((s) => [s.playerId, s]));
+  return state.players
+    .filter((p) => {
+      if (p.online) return true;
+      if (betting) return (game.bets[p.id] || 0) > 0;
+      return dealt.has(p.id) && game.phase !== 'results';
+    })
+    .map((p) => {
+      if (betting) return { player: p, kind: 'betting', bet: game.bets[p.id] || 0 };
+      if (dealt.has(p.id)) return { player: p, kind: 'dealt', seat: dealt.get(p.id) };
+      return { player: p, kind: 'out' };
+    });
 }
 
-function Seat({ seat, player, game, revealed, isTurn, isMe, compact }) {
-  const size = compact ? 'pcard-sm' : '';
+function SeatShell({ player, isMe, isTurn, children, footer }) {
   return (
-    <div className={`relative flex flex-col items-center rounded-2xl border px-2 pb-2 pt-1 ${isTurn ? 'turn-glow border-brass' : 'border-white/10'} ${isMe ? 'bg-brass/10' : 'bg-black/25'}`}>
-      <div className="flex items-center gap-1.5 text-xs font-semibold">
-        <Avatar id={player?.avatar} size={compact ? 20 : 24} />
-        <span className="max-w-[90px] truncate">{player?.name || 'Player'}</span>
-        {isMe && <span className="text-brass-light">(you)</span>}
+    <div
+      className={`flex h-full min-w-0 flex-col items-center rounded-xl border px-1.5 pb-2 pt-1.5 ${isTurn ? 'turn-ring border-gold' : isMe ? 'border-gold' : 'border-[rgba(255,255,255,0.12)]'} ${isMe ? 'bg-[rgba(217,181,90,0.1)]' : 'bg-[rgba(0,0,0,0.22)]'} ${player.online ? '' : 'opacity-70'}`}
+      data-testid="bj-seat"
+      data-player={player.name}
+    >
+      <div className="flex w-full min-w-0 items-center justify-center gap-1.5 text-xs font-semibold">
+        <Avatar id={player.avatar} size={22} />
+        <span className="truncate">{isMe ? 'You' : player.name}</span>
       </div>
-      <div className="mt-1 flex gap-2">
-        {seat.hands.map((h, hi) => {
-          const active = isTurn && game.turn?.handIndex === hi;
-          const label = outcomeLabel(h);
-          return (
-            <div key={hi} className={`flex flex-col items-center rounded-lg px-1 ${active ? 'bg-brass/15 ring-1 ring-brass' : ''}`}>
-              <CardRow cards={h.cards} revealed={revealed} size={size} />
-              <div className="mt-1 flex items-center gap-1 text-xs">
-                <span className={`rounded px-1.5 font-bold ${h.total > 21 ? 'bg-crimson text-white' : 'bg-black/50 text-ivory'}`}>{h.cards.every((c) => c.i < revealed) ? h.total : '…'}</span>
-                <MiniStack amount={h.bet} size={22} />
-                {h.doubled && <span className="text-[10px] text-brass-light">2×</span>}
-              </div>
-              {label && <span className={`text-[11px] font-bold ${h.outcome === 'win' || h.outcome === 'blackjack' ? 'text-emerald-text' : h.outcome === 'push' ? 'text-muted' : 'text-crimson-text'}`}>{label}</span>}
-            </div>
-          );
-        })}
-      </div>
-      {seat.insurance > 0 && <span className="mt-0.5 text-[10px] text-brass-light">Insured {seat.insurance}</span>}
+      <div className="flex w-full flex-1 flex-col items-center justify-center">{children}</div>
+      {footer}
     </div>
   );
 }
 
-function InsurancePrompt({ game, me, send, offset }) {
-  const seat = game.seats.find((s) => s.playerId === me.id);
-  const max = seat ? Math.floor(seat.originalBet / 2) : 0;
+function BetTag({ amount, label = 'Bet' }) {
+  if (!amount) return <span className="mt-1.5 text-[11px] text-ink-muted">No bet</span>;
   return (
-    <div className="anim-banner mx-auto my-3 max-w-md rounded-2xl border-2 border-brass bg-obsidian/90 p-4 text-center shadow-brass" role="dialog" aria-label="Insurance offer">
-      <p className="font-display text-xl font-bold text-brass-light">Dealer shows an Ace — Insurance?</p>
-      <div className="my-2">
-        <Countdown endsAt={game.phaseEndsAt} totalMs={game.phaseMs} offset={offset} />
+    <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[rgba(0,0,0,0.45)] py-0.5 pl-0.5 pr-2 text-xs font-semibold text-white" data-testid="bj-bet">
+      <MiniStack amount={amount} size={20} drop />
+      {label} {fmt(amount)}
+    </span>
+  );
+}
+
+function Seat({ entry, game, revealed, meId, cardSize }) {
+  const { player, kind } = entry;
+  const isMe = player.id === meId;
+  if (kind === 'betting') {
+    return (
+      <SeatShell player={player} isMe={isMe}>
+        <BetTag amount={entry.bet} />
+      </SeatShell>
+    );
+  }
+  if (kind === 'out') {
+    return (
+      <SeatShell player={player} isMe={isMe}>
+        <span className="mt-1.5 text-center text-[11px] leading-tight text-ink-muted">Sitting out until next hand</span>
+      </SeatShell>
+    );
+  }
+  const { seat } = entry;
+  const isTurn = game.phase === 'playing' && game.turn?.playerId === player.id;
+  return (
+    <SeatShell
+      player={player}
+      isMe={isMe}
+      isTurn={isTurn}
+      footer={
+        <div className="flex flex-wrap items-center justify-center gap-1">
+          <BetTag amount={seat.wagered} />
+          {seat.insurance > 0 && (
+            <span className="mt-1.5 inline-flex items-center gap-0.5 rounded-full bg-[rgba(0,0,0,0.45)] px-1.5 py-0.5 text-[10px] font-semibold text-gold">
+              <ShieldCheck size={11} aria-hidden="true" /> {seat.insurance}
+            </span>
+          )}
+          {game.phase === 'insurance' && !seat.insuranceDecided && <span className="mt-1.5 text-[10px] text-ink-muted">deciding…</span>}
+        </div>
+      }
+    >
+      <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
+        {seat.hands.map((h, hi) => {
+          const active = isTurn && game.turn?.handIndex === hi;
+          const shown = h.cards.every((c) => c.i < revealed);
+          const out = h.outcome && OUTCOME[h.outcome];
+          return (
+            <div key={hi} className={`flex flex-col items-center rounded-lg p-0.5 ${active ? 'ring-2 ring-gold' : ''}`}>
+              <CardRow cards={h.cards} revealed={revealed} size={cardSize} overlap={cardSize ? '-space-x-5' : '-space-x-6'} />
+              <div className="mt-1 flex items-center gap-1">
+                <span className={`rounded px-1.5 text-xs font-bold tabular ${h.total > 21 ? 'bg-[#b91c1c] text-white' : 'bg-[rgba(0,0,0,0.5)] text-white'}`}>{shown ? h.total : '…'}</span>
+                {seat.hands.length > 1 && <span className="text-[10px] text-[#d1d5db] tabular">{h.bet}</span>}
+                {h.doubled && <span className="rounded bg-[rgba(0,0,0,0.5)] px-1 text-[10px] font-bold text-gold">2×</span>}
+                {out && <span className={`rounded px-1.5 text-[10px] font-bold ${out[1]}`}>{out[0]}</span>}
+              </div>
+            </div>
+          );
+        })}
       </div>
-      {!seat ? (
-        <p className="text-sm text-muted">You're sitting this hand out.</p>
-      ) : seat.insuranceDecided ? (
-        <p className="text-sm text-muted">{seat.insurance ? `Insured for ${seat.insurance}.` : 'No insurance.'} Waiting for the table…</p>
+    </SeatShell>
+  );
+}
+
+/** Split n seats into balanced rows that fit the width, each row bowed like a table rail. */
+function useSeatRows(count, width) {
+  return useMemo(() => {
+    if (!width || !count) return [];
+    const minSeat = width < 520 ? 140 : 150;
+    const perRowMax = Math.max(1, Math.min(5, Math.floor((width + 8) / (minSeat + 8))));
+    const rows = Math.ceil(count / perRowMax);
+    const per = Math.ceil(count / rows);
+    const out = [];
+    for (let r = 0, i = 0; r < rows; r++) {
+      const n = Math.min(per, count - i);
+      out.push({ start: i, n });
+      i += n;
+    }
+    return { rows: out, per };
+  }, [count, width]);
+}
+
+function InsuranceBar({ game, me, send, offset, mySeat }) {
+  const max = mySeat ? Math.floor(mySeat.originalBet / 2) : 0;
+  return (
+    <div className="rounded-xl border border-gold bg-surface p-3" role="region" aria-label="Insurance offer" data-testid="insurance-bar">
+      <div className="flex items-center gap-2">
+        <ShieldQuestion size={18} className="shrink-0 text-gold" aria-hidden="true" />
+        <p className="flex-1 text-sm font-semibold">Dealer shows an Ace. Insurance pays 2:1.</p>
+      </div>
+      <div className="mt-2">
+        <Countdown endsAt={game.phaseEndsAt} totalMs={game.phaseMs} offset={offset} label="Decide" />
+      </div>
+      {!mySeat ? (
+        <p className="mt-2 text-sm text-ink-muted">You're sitting this hand out.</p>
+      ) : mySeat.insuranceDecided ? (
+        <p className="mt-2 text-sm text-ink-muted">{mySeat.insurance ? `Insured for ${mySeat.insurance}.` : 'No insurance.'} Waiting for the table.</p>
       ) : (
-        <div className="flex justify-center gap-2">
+        <div className="mt-2 grid grid-cols-2 gap-2">
           <button type="button" className="btn btn-primary" disabled={max <= 0 || me.chips < max} onClick={() => send('bj:insurance', { amount: max })}>
             Insure {max}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => send('bj:insurance', { amount: 0 })}>
+          <button type="button" className="btn btn-secondary" onClick={() => send('bj:insurance', { amount: 0 })}>
             No Thanks
           </button>
         </div>
@@ -93,37 +188,45 @@ function InsurancePrompt({ game, me, send, offset }) {
   );
 }
 
-function Actions({ game, me, send, offset, mySeat, className = '' }) {
+function Actions({ game, me, send, offset, mySeat }) {
   const myTurn = game.phase === 'playing' && game.turn?.playerId === me.id;
   const hand = myTurn ? mySeat?.hands[game.turn.handIndex] : null;
   const canDouble = hand && hand.cards.length === 2 && !hand.splitAces && me.chips >= hand.bet;
   const canSplit = hand && mySeat.hands.length === 1 && hand.canSplit && me.chips >= hand.bet;
   const act = (action) => send('bj:action', { action });
   return (
-    <div className={`rounded-2xl border border-brass/40 bg-obsidian/85 p-3 ${className}`}>
+    <div className={`rounded-xl border bg-surface p-3 ${myTurn ? 'border-gold' : 'border-line'}`}>
       {myTurn ? (
         <>
           <Countdown endsAt={game.turnEndsAt} totalMs={game.turnMs} offset={offset} label={mySeat.hands.length > 1 ? `Hand ${game.turn.handIndex + 1}` : 'Your move'} />
           <div className="mt-2 grid grid-cols-4 gap-2">
-            <button type="button" className="btn btn-felt text-base" onClick={() => act('hit')}>Hit</button>
-            <button type="button" className="btn btn-primary text-base" onClick={() => act('stand')}>Stand</button>
-            <button type="button" className="btn btn-ghost" disabled={!canDouble} onClick={() => act('double')}>Double</button>
-            <button type="button" className="btn btn-ghost" disabled={!canSplit} onClick={() => act('split')}>Split</button>
+            <button type="button" className="btn btn-success px-1" onClick={() => act('hit')}>
+              <Layers size={16} aria-hidden="true" className="hidden xs:block" /> Hit
+            </button>
+            <button type="button" className="btn btn-primary px-1" onClick={() => act('stand')}>
+              <Hand size={16} aria-hidden="true" className="hidden xs:block" /> Stand
+            </button>
+            <button type="button" className="btn btn-secondary px-1" disabled={!canDouble} onClick={() => act('double')}>
+              Double
+            </button>
+            <button type="button" className="btn btn-secondary px-1" disabled={!canSplit} onClick={() => act('split')}>
+              <Split size={16} aria-hidden="true" className="hidden xs:block" /> Split
+            </button>
           </div>
         </>
       ) : (
-        <p className="py-2 text-center text-sm text-muted">
+        <p className="py-1.5 text-center text-sm text-ink-muted">
           {game.phase === 'playing' && game.turn
-            ? 'Waiting for the other players…'
+            ? 'Waiting for the other players'
             : game.phase === 'dealer'
-              ? 'Dealer is playing the hand…'
+              ? 'Dealer is playing the hand'
               : game.phase === 'dealing'
-                ? 'Cards are flying…'
+                ? 'Dealing'
                 : game.phase === 'results'
-                  ? 'Hand settled — next bets open shortly.'
+                  ? 'Hand settled. Next bets open shortly.'
                   : mySeat
-                    ? 'Your bet is in. Good luck!'
-                    : 'Place a bet to join the next hand.'}
+                    ? 'Your bet is in. Good luck.'
+                    : 'You are sitting out. Bet when the next hand opens.'}
         </p>
       )}
     </div>
@@ -133,144 +236,77 @@ function Actions({ game, me, send, offset, mySeat, className = '' }) {
 export default function Blackjack({ state, me, send, offset }) {
   const game = state.game;
   const [chip, setChip] = useState(25);
+  const [ref, width] = useElementWidth();
   const revealed = useDealReveal(game);
   const betting = game.phase === 'betting';
   const myBet = game.bets[me.id] || 0;
   const mySeat = game.seats.find((s) => s.playerId === me.id);
-  const playerOf = (id) => state.players.find((p) => p.id === id);
   const dealerRevealed = game.dealer.cards.filter((c) => c.i < revealed).length;
-
-  // Always render all 10 seats; players fill them in join order.
-  const seats = useMemo(() => {
-    const dealt = new Map(game.seats.map((s) => [s.playerId, s]));
-    return Array.from({ length: 10 }, (_, i) => {
-      const p = state.players[i];
-      if (!p) return { empty: true, seatNo: i + 1 };
-      if (!betting && dealt.has(p.id)) return dealt.get(p.id);
-      return { playerId: p.id, hands: [{ cards: [], bet: betting ? game.bets[p.id] || 0 : 0, total: 0 }], insurance: 0, bettingOnly: true, sittingOut: !betting };
-    });
-  }, [betting, game, state.players]);
-
-  const others = seats.filter((s) => s.playerId && s.playerId !== me.id);
-  const mine = seats.find((s) => s.playerId === me.id);
-
-  const dealerBlock = (
-    <div className="flex flex-col items-center">
-      <div className="text-xs font-semibold uppercase tracking-[0.25em] text-brass-light">Dealer {dealerRevealed > 0 && game.dealer.total ? `• ${game.dealer.total}${game.dealer.holeHidden ? ' + ?' : ''}` : ''}</div>
-      <div className="mt-1 min-h-[76px]">
-        <CardRow cards={game.dealer.cards} revealed={revealed} flipLast />
-      </div>
-      <div className="mt-1 h-4 w-24 rounded-sm border border-brass/40 bg-black/30" aria-hidden="true" title="Dealing shoe" />
-    </div>
-  );
-
-  const betControls = betting && (
-    <div className="rounded-2xl border border-brass/40 bg-obsidian/85 p-3">
-      <Countdown endsAt={game.phaseEndsAt} totalMs={game.phaseMs} offset={offset} label="Bets close" />
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <ChipSelector value={chip} onChange={setChip} noMax={state.noMaxBets} />
-        <button type="button" className="btn btn-primary" onClick={() => send('bj:bet', { amount: chip })}>
-          Bet {chip}
-        </button>
-        <button type="button" className="btn btn-ghost" disabled={!myBet} onClick={() => send('bj:clear')}>
-          Clear
-        </button>
-        <span className="ml-auto text-sm">
-          My bet: <b className="text-brass-light">{fmt(myBet)}</b>
-          {state.maxBet ? <span className="text-muted"> / {state.maxBet}</span> : null}
-        </span>
-      </div>
-    </div>
-  );
+  const seats = tableSeats(state);
+  const layout = useSeatRows(seats.length, width);
+  const cardSize = width && layout.per && width / layout.per < 190 ? 'pcard-sm' : '';
+  const arcDepth = width < 520 ? 0 : 22;
 
   return (
-    <div className="card-panel felt-surface relative rounded-2xl p-3 sm:p-4">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3">
-        <h2 className="shrink-0 font-display text-xl font-bold text-brass-light">Blackjack</h2>
-        <span className="text-right text-xs text-[#d9e6dc]">Blackjack pays 3:2 • Dealer stands on all 17s • Shoe {game.shoeCount}</span>
+    <div className="panel p-3 sm:p-4">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="heading text-xl">Blackjack</h2>
+        <span className="text-xs text-ink-muted">Pays 3:2 · Dealer stands on 17 · Shoe {game.shoeCount}</span>
       </div>
 
-      {/* Desktop: staggered two-row pit */}
-      <div className="hidden lg:block">
-        {dealerBlock}
-        <div className="mx-auto mt-4 grid max-w-4xl grid-cols-5 gap-3">
-          {seats.slice(0, 5).map((s, i) => (
-            <div key={s.playerId || `e${i}`} style={{ marginTop: [28, 10, 0, 10, 28][i] }}>
-              <SeatOrEmpty seat={s} {...{ game, revealed, me, playerOf }} />
+      <div ref={ref} className="felt px-2 pb-3 pt-3 sm:px-4" data-testid="bj-table" data-seats={seats.length}>
+        <div className="flex flex-col items-center">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e5e7eb]">
+            Dealer{dealerRevealed > 0 && game.dealer.total ? ` · ${game.dealer.total}${game.dealer.holeHidden ? ' + ?' : ''}` : ''}
+          </div>
+          <div className="mt-1.5 flex min-h-[70px] items-center">
+            <CardRow cards={game.dealer.cards} revealed={revealed} flipLast overlap="-space-x-4" />
+          </div>
+        </div>
+        <div className="mx-auto my-3 h-px max-w-xs bg-[rgba(240,232,210,0.3)]" aria-hidden="true" />
+        <div className="space-y-2">
+          {layout.rows?.map(({ start, n }, r) => (
+            <div key={r} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${layout.per}, minmax(0, 1fr))` }}>
+              {seats.slice(start, start + n).map((entry, i) => {
+                const x = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
+                const offsetPx = Math.round(arcDepth * (1 - x * x));
+                const pad = layout.per - n;
+                return (
+                  <div key={entry.player.id} style={{ marginTop: offsetPx, gridColumn: i === 0 && pad ? `${Math.floor(pad / 2) + 1}` : undefined }}>
+                    <Seat entry={entry} game={game} revealed={revealed} meId={me.id} cardSize={cardSize} />
+                  </div>
+                );
+              })}
             </div>
           ))}
-        </div>
-        <div className="mx-auto mt-3 grid max-w-3xl grid-cols-5 gap-3">
-          {seats.slice(5, 10).map((s, i) => (
-            <div key={s.playerId || `e${i}`} style={{ marginTop: [22, 8, 0, 8, 22][i] }}>
-              <SeatOrEmpty seat={s} {...{ game, revealed, me, playerOf }} />
-            </div>
-          ))}
-        </div>
-        <div className="mx-auto mt-4 max-w-xl">
-          {game.phase === 'insurance' && <InsurancePrompt game={game} me={me} send={send} offset={offset} />}
-          {betControls}
-          {!betting && game.phase !== 'idle' && <Actions game={game} me={me} send={send} offset={offset} mySeat={mySeat} />}
         </div>
       </div>
 
-      {/* Mobile: pit strip on top, my hand + actions pinned at the bottom */}
-      <div className="lg:hidden">
-        {dealerBlock}
-        <div className="scroll-x -mx-3 mt-3 flex gap-2 px-3 pb-2" aria-label="Other players">
-          {others.map((s) => (
-            <div key={s.playerId} className="shrink-0">
-              <SeatOrEmpty seat={s} compact {...{ game, revealed, me, playerOf }} />
+      <div className="sticky bottom-[64px] z-30 mt-3 space-y-2 lg:static">
+        {betting && (
+          <div className="rounded-xl border border-line bg-surface p-3">
+            <Countdown endsAt={game.phaseEndsAt} totalMs={game.phaseMs} offset={offset} label="Bets close" />
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <ChipSelector value={chip} onChange={setChip} noMax={state.noMaxBets} />
+              <span className="text-sm text-ink-muted">
+                My bet <b className="text-gold tabular">{fmt(myBet)}</b>
+                {state.maxBet ? <span> / {state.maxBet}</span> : null}
+              </span>
             </div>
-          ))}
-          {others.length === 0 && <p className="text-xs text-[#d9e6dc]">No other players seated yet.</p>}
-        </div>
-        {game.phase === 'insurance' && <InsurancePrompt game={game} me={me} send={send} offset={offset} />}
-        <div className="sticky bottom-[64px] z-30 mt-3 space-y-2">
-          {mine && !betting && (
-            <div className="flex justify-center">
-              <Seat seat={mine} player={me} game={game} revealed={revealed} isTurn={game.turn?.playerId === me.id} isMe />
+            <div className="mt-2.5 grid grid-cols-[1fr_auto] gap-2">
+              <button type="button" className="btn btn-primary" onClick={() => send('bj:bet', { amount: chip })}>
+                Bet {chip}
+              </button>
+              <button type="button" className="btn btn-secondary" disabled={!myBet} onClick={() => send('bj:clear')} aria-label="Clear bet">
+                <Trash2 size={16} aria-hidden="true" /> Clear
+              </button>
             </div>
-          )}
-          {betControls}
-          {!betting && game.phase !== 'idle' && <Actions game={game} me={me} send={send} offset={offset} mySeat={mySeat} />}
-        </div>
+          </div>
+        )}
+        {game.phase === 'insurance' && <InsuranceBar game={game} me={me} send={send} offset={offset} mySeat={mySeat} />}
+        {!betting && game.phase !== 'idle' && game.phase !== 'insurance' && <Actions game={game} me={me} send={send} offset={offset} mySeat={mySeat} />}
+        {game.phase === 'idle' && <p className="rounded-xl border border-line bg-surface p-3 text-center text-sm text-ink-muted">Waiting for players.</p>}
       </div>
     </div>
   );
-}
-
-function SeatOrEmpty({ seat, game, revealed, me, playerOf, compact }) {
-  if (seat.empty) {
-    return (
-      <div className="flex min-h-[64px] flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 text-[11px] uppercase tracking-wider text-white/40">
-        Seat {seat.seatNo}
-      </div>
-    );
-  }
-  if (seat.sittingOut) {
-    const p = playerOf(seat.playerId);
-    return (
-      <div className="flex flex-col items-center rounded-2xl border border-white/10 bg-black/25 px-2 py-2 opacity-70">
-        <div className="flex items-center gap-1.5 text-xs font-semibold">
-          <Avatar id={p?.avatar} size={compact ? 20 : 24} />
-          <span className="max-w-[90px] truncate">{p?.name}</span>
-        </div>
-        <div className="mt-2 text-[11px] text-muted">sitting out</div>
-      </div>
-    );
-  }
-  if (seat.bettingOnly) {
-    const p = playerOf(seat.playerId);
-    return (
-      <div className={`flex flex-col items-center rounded-2xl border px-2 py-2 ${seat.playerId === me.id ? 'border-brass/70 bg-brass/10' : 'border-white/10 bg-black/25'}`}>
-        <div className="flex items-center gap-1.5 text-xs font-semibold">
-          <Avatar id={p?.avatar} size={compact ? 20 : 24} />
-          <span className="max-w-[90px] truncate">{p?.name}</span>
-        </div>
-        <div className="mt-2 flex h-8 items-center">{seat.hands[0].bet ? <MiniStack amount={seat.hands[0].bet} size={28} drop /> : <span className="text-[11px] text-muted">no bet</span>}</div>
-      </div>
-    );
-  }
-  return <Seat seat={seat} player={playerOf(seat.playerId)} game={game} revealed={revealed} isTurn={game.turn?.playerId === seat.playerId} isMe={seat.playerId === me.id} compact={compact} />;
 }

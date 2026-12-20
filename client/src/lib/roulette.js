@@ -9,5 +9,5 @@ export function numberColor(n) {
   return REDS.has(n) ? 'red' : 'black';
 }
 
-export const COLOR_HEX = { red: '#c8102e', black: '#111318', green: '#0f7a45' };
-export const COLOR_TEXT = { red: '#ff8a9a', black: '#e6e9f0', green: '#5ee0a0' };
+export const COLOR_HEX = { red: '#b4232f', black: '#1c212b', green: '#11803f' };
+export const COLOR_TEXT = { red: '#f87171', black: '#e9edf3', green: '#4ade80' };
